@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/* Tokens de diseño: minimalismo tipo Apple — fondo claro, tarjetas limpias, sombras muy suaves. */
+@theme {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  --color-fondo: #f5f5f7;
+  --color-tarjeta: #ffffff;
+  --color-tinta: #1d1d1f;
+  --color-tenue: #6e6e73;
+  --color-linea: #e5e5ea;
+  --color-acento: #0071e3;
+  --color-ok: #34c759;
+  --color-aviso: #ff9f0a;
+  --radius-tarjeta: 20px;
+  --radius-control: 12px;
+  --shadow-suave: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+  --shadow-flotante: 0 12px 48px rgb(0 0 0 / 0.14);
+}
+
+html {
+  background: var(--color-fondo);
+  color: var(--color-tinta);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+@utility tarjeta {
+  background: var(--color-tarjeta);
+  border-radius: var(--radius-tarjeta);
+  box-shadow: var(--shadow-suave);
+}
+
+@utility vidrio {
+  background: rgb(255 255 255 / 0.72);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}
