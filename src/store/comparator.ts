@@ -58,12 +58,12 @@ export const useComparador = create<EstadoComparador>()(
     A: {
       nombre: "Look A",
       favorito: false,
-      items: ["p2", "p5", "p9", "p11"].map((prendaId) => ({ prendaId, visible: true })),
+      items: [],
     },
     B: {
       nombre: "Look B",
       favorito: false,
-      items: ["p1", "p3", "p7", "p10"].map((prendaId) => ({ prendaId, visible: true })),
+      items: [],
     },
   },
   activo: "A",

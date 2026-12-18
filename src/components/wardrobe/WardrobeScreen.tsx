@@ -18,8 +18,7 @@ export function WardrobeScreen() {
 
   const todas = usePrendasVisibles();
   const nPropias = useArmario((s) => s.propias.length);
-  const ejemplos = useArmario((s) => s.mostrarEjemplos);
-  const { setMostrarEjemplos, borrarPrenda } = useArmario.getState();
+  const { borrarPrenda } = useArmario.getState();
   const colores = useMemo(() => [...new Set(todas.map((p) => p.colores[0]?.nombre).filter(Boolean))] as string[], [todas]);
   const prendas = todas.filter(
     (p) => (!capa || p.capa === capa) && (!origen || p.origen === origen) && (!color || p.colores[0]?.nombre === color),
@@ -30,7 +29,7 @@ export function WardrobeScreen() {
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">Armario</h1>
-          <p className="text-[14px] text-tenue">{nPropias} {nPropias === 1 ? "prenda tuya" : "prendas tuyas"}{ejemplos ? " · mostrando ejemplos" : ""}</p>
+          <p className="text-[14px] text-tenue">{nPropias} {nPropias === 1 ? "prenda tuya" : "prendas tuyas"}</p>
         </div>
         <div className="flex gap-2">
           <Boton onClick={() => setGemelo(true)}>Tu foto</Boton>
@@ -47,8 +46,6 @@ export function WardrobeScreen() {
         <Chip activo={origen === "captura"} onClick={() => setOrigen(origen === "captura" ? null : "captura")}>Capturas</Chip>
         <span className="mx-1 w-px bg-linea" />
         {colores.map((c) => <Chip key={c} activo={color === c} onClick={() => setColor(color === c ? null : c)}>{c}</Chip>)}
-        <span className="mx-1 w-px bg-linea" />
-        <Chip activo={ejemplos} onClick={() => setMostrarEjemplos(!ejemplos)}>Ver ejemplos</Chip>
       </div>
 
       {prendas.length === 0 && (

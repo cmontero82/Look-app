@@ -80,7 +80,7 @@ export const useArmario = create<EstadoArmario>()((set, get) => ({
   cargado: false,
   propias: [],
   sujeto: null,
-  mostrarEjemplos: true,
+  mostrarEjemplos: false,
 
   async cargar() {
     if (get().cargado) return;
@@ -89,11 +89,10 @@ export const useArmario = create<EstadoArmario>()((set, get) => ({
       filas.forEach(([, g]) => guardadas.set(g.id, g));
       const propias = filas.map(([, g]) => aVisual(g)).sort((a, b) => b.creadoEn.localeCompare(a.creadoEn));
       const s = await leer<SujetoGuardado>("sujeto");
-      const pref = await leer<boolean>("pref:ejemplos");
       set({
         propias,
         sujeto: s ? { src: URL.createObjectURL(s.imagen), aspecto: s.aspecto, keypoints: s.keypoints } : null,
-        mostrarEjemplos: pref ?? propias.length === 0,
+        mostrarEjemplos: false,
         cargado: true,
       });
     } catch (e) {
