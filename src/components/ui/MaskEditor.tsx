@@ -17,33 +17,55 @@ interface Props {
   onCancelar?: () => void;
 }
 
-/** Quita la región opaca conectada al píxel (x, y). Devuelve la fracción de lo opaco que se ha quitado. */
-function quitarRegion(ctx: CanvasRenderingContext2D, x: number, y: number): number {
+/**
+ * Varita mágica: quita los píxeles conectados al toque que tengan un color parecido
+ * (tolerancia en distancia RGB). Así una mochila detrás de la pierna se quita a
+ * cada lado sin llevarse la pierna. Devuelve la fracción de lo opaco que se quitaría.
+ */
+function quitarRegion(ctx: CanvasRenderingContext2D, x: number, y: number, tolerancia: number): number {
   const { width: w, height: h } = ctx.canvas;
   const img = ctx.getImageData(0, 0, w, h);
   const d = img.data;
-  const opaco = (i: number) => d[i * 4 + 3]! > 24;
   const inicio = y * w + x;
-  if (!opaco(inicio)) return 0;
+  if (x < 0 || y < 0 || x >= w || y >= h || d[inicio * 4 + 3]! <= 24) return 0;
+  const r0 = d[inicio * 4]!, g0 = d[inicio * 4 + 1]!, b0 = d[inicio * 4 + 2]!;
+  const t2 = tolerancia * tolerancia;
+  const valido = (i: number) => {
+    const o = i * 4;
+    if (d[o + 3]! <= 24) return false;
+    const dr = d[o]! - r0, dg = d[o + 1]! - g0, db = d[o + 2]! - b0;
+    return dr * dr + dg * dg + db * db <= t2;
+  };
   let totalOpaco = 0;
-  for (let i = 0; i < w * h; i++) if (opaco(i)) totalOpaco++;
+  for (let i = 3; i < d.length; i += 4) if (d[i]! > 24) totalOpaco++;
   const visto = new Uint8Array(w * h);
   const pila = new Int32Array(w * h);
-  let n = 0, quitados = 0;
+  const quitar: number[] = [];
+  let n = 0;
   pila[n++] = inicio;
   visto[inicio] = 1;
   while (n) {
     const i = pila[--n]!;
-    d[i * 4 + 3] = 0;
-    quitados++;
+    quitar.push(i);
     const px = i % w, py = (i / w) | 0;
-    if (px > 0 && !visto[i - 1] && opaco(i - 1)) { visto[i - 1] = 1; pila[n++] = i - 1; }
-    if (px < w - 1 && !visto[i + 1] && opaco(i + 1)) { visto[i + 1] = 1; pila[n++] = i + 1; }
-    if (py > 0 && !visto[i - w] && opaco(i - w)) { visto[i - w] = 1; pila[n++] = i - w; }
-    if (py < h - 1 && !visto[i + w] && opaco(i + w)) { visto[i + w] = 1; pila[n++] = i + w; }
+    if (px > 0 && !visto[i - 1] && valido(i - 1)) { visto[i - 1] = 1; pila[n++] = i - 1; }
+    if (px < w - 1 && !visto[i + 1] && valido(i + 1)) { visto[i + 1] = 1; pila[n++] = i + 1; }
+    if (py > 0 && !visto[i - w] && valido(i - w)) { visto[i - w] = 1; pila[n++] = i - w; }
+    if (py < h - 1 && !visto[i + w] && valido(i + w)) { visto[i + w] = 1; pila[n++] = i + w; }
   }
-  const fraccion = quitados / Math.max(1, totalOpaco);
-  if (fraccion <= 0.5) ctx.putImageData(img, 0, 0);
+  const fraccion = quitar.length / Math.max(1, totalOpaco);
+  if (fraccion <= 0.5) {
+    for (const i of quitar) d[i * 4 + 3] = 0;
+    // Suaviza 1 px alrededor para no dejar un borde duro.
+    for (const i of quitar) {
+      const px = i % w;
+      for (const v of [i - 1, i + 1, i - w, i + w]) {
+        if (v < 0 || v >= w * h || (v % w === 0 && px === w - 1) || (px === 0 && v % w === w - 1)) continue;
+        if (d[v * 4 + 3]! > 24) d[v * 4 + 3] = Math.min(d[v * 4 + 3]!, 140);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
   return fraccion;
 }
 
@@ -52,10 +74,15 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
   const fondoRef = useRef<HTMLCanvasElement>(null);
   const [modo, setModo] = useState<Modo>("objeto");
   const [pincel, setPincel] = useState(28);
+  const [tolerancia, setTolerancia] = useState(45);
+  const [zoom, setZoom] = useState(1);
   const [aviso, setAviso] = useState<string | null>(null);
   const historial = useRef<ImageData[]>([]);
   const [nHist, setNHist] = useState(0);
   const ultimo = useRef<{ x: number; y: number } | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  // Dos dedos = desplazarse por la imagen ampliada (un dedo dibuja).
+  const dedos = useRef(new Map<number, { x: number; y: number }>());
 
   useEffect(() => {
     const c = ref.current!, f = fondoRef.current!;
@@ -110,13 +137,19 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
   };
 
   function alPulsar(e: React.PointerEvent) {
+    dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (dedos.current.size > 1) {
+      // Segundo dedo: era un gesto de desplazamiento, se deshace el trazo empezado.
+      if (ultimo.current) { deshacer(); ultimo.current = null; }
+      return;
+    }
     const p = aLienzo(e);
     setAviso(null);
     if (modo === "objeto") {
       guardarPaso();
-      const f = quitarRegion(ctx(), p.x, p.y);
+      const f = quitarRegion(ctx(), p.x, p.y, tolerancia);
       if (f === 0) { historial.current.pop(); setNHist(historial.current.length); setAviso("Ahí no hay nada que quitar."); }
-      if (f > 0.5) { historial.current.pop(); setNHist(historial.current.length); setAviso("Eso está unido a ti. Usa el pincel Borrar para separarlo."); }
+      if (f > 0.5) { historial.current.pop(); setNHist(historial.current.length); setAviso("Eso se parece demasiado a ti. Baja la tolerancia o usa el pincel Borrar."); }
       return;
     }
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -126,6 +159,13 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
   }
 
   function alMover(e: React.PointerEvent) {
+    const previo = dedos.current.get(e.pointerId);
+    if (previo && dedos.current.size > 1) {
+      const sc = scrollRef.current;
+      if (sc) { sc.scrollLeft -= (e.clientX - previo.x) / 2; sc.scrollTop -= (e.clientY - previo.y) / 2; }
+      dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      return;
+    }
     if (!ultimo.current || modo === "objeto") return;
     const p = aLienzo(e);
     trazo(ultimo.current.x, ultimo.current.y, p.x, p.y, p.escala);
@@ -140,22 +180,37 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
         opciones={[{ valor: "objeto", etiqueta: "Quitar objeto" }, { valor: "borrar", etiqueta: "Borrar" }, { valor: "recuperar", etiqueta: "Recuperar" }]}
       />
       <p className="text-[12px] text-tenue">
-        {modo === "objeto" && "Toca algo que sobre (una mochila, una silla…) y se quita entero."}
+        {modo === "objeto" && "Toca lo que sobre (una mochila, una silla…) y se quita todo lo de ese color. Si asoma por varios lados, toca en cada uno."}
         {modo === "borrar" && "Pasa el dedo por lo que sobre y esté pegado a ti."}
         {modo === "recuperar" && "Pasa el dedo por lo que falte (un brazo, un pie) y vuelve de la foto original."}
       </p>
+      <div ref={scrollRef} className="max-h-[55vh] overflow-auto rounded-2xl">
       <div className="relative mx-auto grid w-fit place-items-center overflow-hidden rounded-2xl bg-[repeating-conic-gradient(#ececef_0_25%,#fff_0_50%)] bg-[length:16px_16px]">
         <canvas ref={fondoRef} className={`absolute inset-0 h-full w-full transition-opacity ${modo === "recuperar" ? "opacity-30" : "opacity-0"}`} />
         <canvas
           ref={ref}
           onPointerDown={alPulsar}
           onPointerMove={alMover}
-          onPointerUp={() => (ultimo.current = null)}
-          onPointerCancel={() => (ultimo.current = null)}
-          className="relative block max-h-[55vh] w-auto max-w-full touch-none"
-          style={{ cursor: modo === "objeto" ? "pointer" : "crosshair" }}
+          onPointerUp={(e) => { dedos.current.delete(e.pointerId); ultimo.current = null; }}
+          onPointerCancel={(e) => { dedos.current.delete(e.pointerId); ultimo.current = null; }}
+          className="relative block w-auto max-w-none touch-none"
+          style={{ cursor: modo === "objeto" ? "pointer" : "crosshair", height: `calc(55vh * ${zoom})` }}
         />
       </div>
+      </div>
+      <div className="flex items-center gap-2 text-[12px]">
+        <span className="text-tenue">Zoom</span>
+        {[1, 2, 3].map((z) => (
+          <button key={z} onClick={() => setZoom(z)} className={`h-7 rounded-full px-3 ${zoom === z ? "bg-tinta text-white" : "bg-black/[0.05]"}`}>{z}×</button>
+        ))}
+        {zoom > 1 && <span className="text-tenue">Desliza con dos dedos para moverte</span>}
+      </div>
+      {modo === "objeto" && (
+        <label className="flex items-center gap-3 text-[12px]">
+          <span className="text-tenue">Tolerancia de color</span>
+          <input type="range" min={10} max={120} value={tolerancia} onChange={(e) => setTolerancia(+e.target.value)} className="flex-1 accent-[var(--color-acento)]" />
+        </label>
+      )}
       {modo !== "objeto" && (
         <label className="flex items-center gap-3 text-[12px]">
           <span className="text-tenue">Pincel</span>
