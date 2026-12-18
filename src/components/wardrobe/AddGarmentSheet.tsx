@@ -14,6 +14,7 @@ import { coloresDominantes } from "@/lib/color";
 import { useArmario } from "@/store/armario";
 import { useComparador } from "@/store/comparator";
 import { Boton, Chip, Segmentado, Sheet } from "@/components/ui/primitives";
+import { MaskEditor } from "@/components/ui/MaskEditor";
 
 type Fuente = "foto" | "captura";
 
@@ -46,12 +47,13 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
   const [categoria, setCategoria] = useState<Categoria>("camiseta");
   const [nombre, setNombre] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [edicion, setEdicion] = useState<{ original: HTMLCanvasElement; recorte: HTMLCanvasElement; metodo: "ia" | "color" } | null>(null);
   const agregar = useArmario((s) => s.agregarPrenda);
 
   function reiniciar() {
     if (preview) URL.revokeObjectURL(preview);
     if (res) URL.revokeObjectURL(res.url);
-    setArchivo(null); setPreview(null); setCaja(null); setEstado(null); setRes(null); setNombre(""); setError(null);
+    setArchivo(null); setPreview(null); setCaja(null); setEstado(null); setRes(null); setNombre(""); setError(null); setEdicion(null);
   }
 
   // Pegar captura desde el portapapeles (escritorio).
@@ -87,7 +89,20 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
     setError(null);
     try {
       const entrada = fuente === "captura" && caja ? await recortarRegion(archivo, caja, "image/png") : archivo;
-      const { canvas, metodo } = await quitarFondo(entrada, (texto, fraccion) => setEstado({ texto, fraccion }));
+      const { canvas, original, metodo } = await quitarFondo(entrada, (texto, fraccion) => setEstado({ texto, fraccion }));
+      setEdicion({ original, recorte: canvas, metodo });
+      setEstado(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo procesar la imagen");
+      setEstado(null);
+    }
+  }
+
+  async function confirmarRecorte(canvas: HTMLCanvasElement) {
+    if (!edicion) return;
+    const metodo = edicion.metodo;
+    setError(null);
+    try {
       const limpio = recortarAContenido(canvas, 0.02);
       if (!limpio) throw new Error("No he encontrado la prenda en la foto. Prueba con la prenda extendida sobre un fondo liso.");
       const ctx = limpio.getContext("2d")!;
@@ -98,10 +113,9 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
       const cat = PRIMERA[sugerirCapa(rgba)];
       setCategoria(cat);
       setRes({ blob, url: URL.createObjectURL(blob), aspecto: limpio.width / limpio.height, colores, rgba, metodo });
-      setEstado(null);
+      setEdicion(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo procesar la imagen");
-      setEstado(null);
     }
   }
 
@@ -128,7 +142,13 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
 
   return (
     <Sheet abierto={abierto} onCerrar={() => { reiniciar(); onCerrar(); }} titulo="Añadir prenda">
-      {!res && (
+      {edicion && !res && (
+        <>
+          {edicion.metodo === "color" && <p className="mb-3 text-[12px] text-aviso">Recorte básico (sin IA en este dispositivo). Retócalo con Borrar y Recuperar.</p>}
+          <MaskEditor original={edicion.original} recorte={edicion.recorte} onListo={confirmarRecorte} onCancelar={reiniciar} />
+        </>
+      )}
+      {!res && !edicion && (
         <>
           <Segmentado<Fuente>
             className="mb-4"
@@ -168,7 +188,7 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={res.url} alt="" className="max-h-56 object-contain" />
           </div>
-          {res.metodo === "color" && <p className="text-[12px] text-aviso">Recorte básico (sin IA). Si se ve mal, repite con un fondo liso y contrastado.</p>}
+          
           <div>
             <div className="mb-2 text-[13px] font-medium">¿Qué es?</div>
             <div className="space-y-2">
@@ -190,14 +210,14 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
       {error && <p className="mt-3 text-[13px] text-red-500">{error}</p>}
       <p className="mt-4 text-[11px] text-tenue">Se procesa y se guarda solo en este dispositivo.</p>
 
-      <div className="mt-4 flex justify-end gap-2">
+      {!edicion && <div className="mt-4 flex justify-end gap-2">
         <Boton onClick={() => { reiniciar(); onCerrar(); }}>Cancelar</Boton>
         {res ? (
           <Boton variante="primario" onClick={guardarPrenda}>Guardar en mi armario</Boton>
         ) : (
           <Boton variante="primario" disabled={!archivo || !!estado} onClick={procesar}>Quitar fondo</Boton>
         )}
-      </div>
+      </div>}
     </Sheet>
   );
 }

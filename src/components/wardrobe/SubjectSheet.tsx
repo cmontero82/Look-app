@@ -9,6 +9,7 @@ import { canvasABlob, quitarFondo, recortarAContenido } from "@/lib/local/recort
 import { estimarKeypoints } from "@/lib/local/analisis";
 import { useArmario } from "@/store/armario";
 import { Boton, Sheet } from "@/components/ui/primitives";
+import { MaskEditor } from "@/components/ui/MaskEditor";
 
 export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
   const sujeto = useArmario((s) => s.sujeto);
@@ -17,23 +18,33 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
   const [estado, setEstado] = useState<{ texto: string; fraccion: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
+  const [edicion, setEdicion] = useState<{ original: HTMLCanvasElement; recorte: HTMLCanvasElement } | null>(null);
 
   async function procesar(f: File) {
     setError(null); setAviso(null);
     try {
-      const { canvas, metodo } = await quitarFondo(f, (texto, fraccion) => setEstado({ texto, fraccion }));
-      const limpio = recortarAContenido(canvas, 0.03);
-      if (!limpio) throw new Error("No he encontrado a la persona en la foto.");
-      const ctx = limpio.getContext("2d")!;
-      const rgba = { data: ctx.getImageData(0, 0, limpio.width, limpio.height).data, ancho: limpio.width, alto: limpio.height };
-      const aspecto = limpio.width / limpio.height;
-      if (aspecto > 0.75) setAviso("La foto no parece de cuerpo entero. Para que la ropa encaje, sal de la cabeza a los pies.");
-      if (metodo === "color") setAviso("Recorte básico (sin IA). Si se ve mal, repite con una pared lisa detrás.");
-      await guardarSujeto({ imagen: await canvasABlob(limpio, "image/webp", 0.94), aspecto, keypoints: estimarKeypoints(rgba) });
+      const { canvas, original, metodo } = await quitarFondo(f, (texto, fraccion) => setEstado({ texto, fraccion }));
+      if (metodo === "color") setAviso("Recorte básico (sin IA en este dispositivo). Retócalo con Borrar y Recuperar.");
+      setEdicion({ original, recorte: canvas });
       setEstado(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo procesar la foto");
       setEstado(null);
+    }
+  }
+
+  async function confirmar(c: HTMLCanvasElement) {
+    try {
+      const limpio = recortarAContenido(c, 0.03);
+      if (!limpio) throw new Error("No ha quedado nada de la foto. Pulsa Deshacer o Recuperar.");
+      const ctx = limpio.getContext("2d")!;
+      const rgba = { data: ctx.getImageData(0, 0, limpio.width, limpio.height).data, ancho: limpio.width, alto: limpio.height };
+      const aspecto = limpio.width / limpio.height;
+      if (aspecto > 0.75) setAviso("La foto no parece de cuerpo entero. Para que la ropa encaje, sal de la cabeza a los pies.");
+      await guardarSujeto({ imagen: await canvasABlob(limpio, "image/webp", 0.94), aspecto, keypoints: estimarKeypoints(rgba) });
+      setEdicion(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo guardar la foto");
     }
   }
 
@@ -42,6 +53,9 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
       <p className="mb-4 text-[13px] text-tenue">
         De pie, de frente, de la cabeza a los pies, brazos ligeramente separados y ropa ajustada. Una pared lisa detrás ayuda.
       </p>
+      {edicion ? (
+        <MaskEditor original={edicion.original} recorte={edicion.recorte} onListo={confirmar} onCancelar={() => setEdicion(null)} />
+      ) : (
       <div className="grid min-h-64 place-items-center overflow-hidden rounded-2xl border border-dashed border-black/15 bg-fondo">
         {sujeto && !estado ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -59,9 +73,10 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           </label>
         )}
       </div>
+      )}
       {aviso && <p className="mt-3 text-[12px] text-aviso">{aviso}</p>}
       {error && <p className="mt-3 text-[13px] text-red-500">{error}</p>}
-      <div className="mt-5 flex flex-wrap justify-end gap-2">
+      {!edicion && <div className="mt-5 flex flex-wrap justify-end gap-2">
         {sujeto && !estado && (
           <>
             <Boton onClick={() => borrarSujeto()}>Borrar mi foto</Boton>
@@ -72,7 +87,7 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           </>
         )}
         <Boton variante="primario" onClick={onCerrar} disabled={!!estado}>Listo</Boton>
-      </div>
+      </div>}
     </Sheet>
   );
 }

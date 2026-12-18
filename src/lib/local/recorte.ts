@@ -9,12 +9,13 @@ import { comprimirImagen } from "@/lib/image/compress";
 
 export type ProgresoRecorte = (texto: string, fraccion: number) => void;
 
-async function aCanvas(blob: Blob, ladoMax = 1600) {
+/** Decodifica a canvas; con ancho/alto fijos se ajusta a ese tamaño exacto (para casar original y recorte). */
+async function aCanvas(blob: Blob, ancho?: number, alto?: number, ladoMax = 1600) {
   const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
   const e = Math.min(1, ladoMax / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
-  c.width = Math.round(bmp.width * e);
-  c.height = Math.round(bmp.height * e);
+  c.width = ancho ?? Math.round(bmp.width * e);
+  c.height = alto ?? Math.round(bmp.height * e);
   c.getContext("2d")!.drawImage(bmp, 0, 0, c.width, c.height);
   bmp.close();
   return c;
@@ -37,7 +38,7 @@ function quitarFondoLiso(c: HTMLCanvasElement) {
   return c;
 }
 
-export async function quitarFondo(archivo: Blob, progreso: ProgresoRecorte): Promise<{ canvas: HTMLCanvasElement; metodo: "ia" | "color" }> {
+export async function quitarFondo(archivo: Blob, progreso: ProgresoRecorte): Promise<{ canvas: HTMLCanvasElement; original: HTMLCanvasElement; metodo: "ia" | "color" }> {
   progreso("Preparando imagen", 0.05);
   const { blob } = await comprimirImagen(archivo, { ladoLargo: 1600, formato: "image/jpeg", calidad: 0.92 });
   try {
@@ -51,11 +52,14 @@ export async function quitarFondo(archivo: Blob, progreso: ProgresoRecorte): Pro
       },
     });
     progreso("Limpiando bordes", 0.9);
-    return { canvas: await aCanvas(salida), metodo: "ia" };
+    const canvas = await aCanvas(salida);
+    return { canvas, original: await aCanvas(blob, canvas.width, canvas.height), metodo: "ia" };
   } catch (e) {
     console.warn("Recorte con IA no disponible, uso recorte por color", e);
     progreso("Quitando el fondo (modo básico)", 0.7);
-    return { canvas: quitarFondoLiso(await aCanvas(blob)), metodo: "color" };
+    const original = await aCanvas(blob);
+    const canvas = await aCanvas(blob);
+    return { canvas: quitarFondoLiso(canvas), original, metodo: "color" };
   }
 }
 
