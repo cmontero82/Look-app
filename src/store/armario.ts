@@ -31,7 +31,14 @@ interface PrendaGuardada {
   imagen: Blob;
 }
 
-interface SujetoGuardado { imagen: Blob; aspecto: number; keypoints: KeypointsSujeto }
+export interface SujetoGuardado {
+  imagen: Blob;
+  aspecto: number;
+  keypoints: KeypointsSujeto;
+  /** Foto original y recorte sin encuadrar, para poder volver a editar el recorte. */
+  original?: Blob;
+  recorteCompleto?: Blob;
+}
 
 interface EstadoArmario {
   cargado: boolean;

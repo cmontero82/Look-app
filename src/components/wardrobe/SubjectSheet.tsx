@@ -5,9 +5,10 @@
  * a partir de la silueta para colocar las prendas encima.
  */
 import { useState } from "react";
-import { canvasABlob, quitarFondo, recortarAContenido } from "@/lib/local/recorte";
+import { aCanvas, canvasABlob, quitarFondo, recortarAContenido } from "@/lib/local/recorte";
+import { leer } from "@/lib/local/db";
 import { estimarKeypoints } from "@/lib/local/analisis";
-import { useArmario } from "@/store/armario";
+import { useArmario, type SujetoGuardado } from "@/store/armario";
 import { Boton, Sheet } from "@/components/ui/primitives";
 import { MaskEditor } from "@/components/ui/MaskEditor";
 
@@ -33,6 +34,27 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
     }
   }
 
+  async function editarGuardado() {
+    setError(null); setAviso(null);
+    try {
+      const s = await leer<SujetoGuardado>("sujeto");
+      if (!s) return;
+      if (s.original && s.recorteCompleto) {
+        const recorte = await aCanvas(s.recorteCompleto, undefined, undefined, 4096);
+        const original = await aCanvas(s.original, recorte.width, recorte.height);
+        setEdicion({ original, recorte });
+      } else {
+        // Fotos guardadas antes de esta versión: solo se puede borrar, no recuperar.
+        const recorte = await aCanvas(s.imagen, undefined, undefined, 4096);
+        const original = await aCanvas(s.imagen, recorte.width, recorte.height);
+        setAviso("Esta foto se guardó antes de poder re-editarla: puedes quitar cosas, pero Recuperar no devuelve lo ya borrado. Para eso, vuelve a subirla con «Cambiar foto».");
+        setEdicion({ original, recorte });
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo abrir el recorte");
+    }
+  }
+
   async function confirmar(c: HTMLCanvasElement) {
     try {
       const limpio = recortarAContenido(c, 0.03);
@@ -41,7 +63,13 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
       const rgba = { data: ctx.getImageData(0, 0, limpio.width, limpio.height).data, ancho: limpio.width, alto: limpio.height };
       const aspecto = limpio.width / limpio.height;
       if (aspecto > 0.75) setAviso("La foto no parece de cuerpo entero. Para que la ropa encaje, sal de la cabeza a los pies.");
-      await guardarSujeto({ imagen: await canvasABlob(limpio, "image/webp", 0.94), aspecto, keypoints: estimarKeypoints(rgba) });
+      await guardarSujeto({
+        imagen: await canvasABlob(limpio, "image/webp", 0.94),
+        aspecto,
+        keypoints: estimarKeypoints(rgba),
+        original: edicion ? await canvasABlob(edicion.original, "image/jpeg", 0.92) : undefined,
+        recorteCompleto: await canvasABlob(c, "image/png"),
+      });
       setEdicion(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar la foto");
@@ -80,6 +108,7 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
         {sujeto && !estado && (
           <>
             <Boton onClick={() => borrarSujeto()}>Borrar mi foto</Boton>
+            <Boton onClick={editarGuardado}>Editar recorte</Boton>
             <label className="inline-flex h-9 cursor-pointer items-center rounded-[var(--radius-control)] bg-black/[0.05] px-3.5 text-[13px] font-medium">
               Cambiar foto
               <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && procesar(e.target.files[0])} />

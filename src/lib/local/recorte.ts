@@ -10,7 +10,7 @@ import { comprimirImagen } from "@/lib/image/compress";
 export type ProgresoRecorte = (texto: string, fraccion: number) => void;
 
 /** Decodifica a canvas; con ancho/alto fijos se ajusta a ese tamaño exacto (para casar original y recorte). */
-async function aCanvas(blob: Blob, ancho?: number, alto?: number, ladoMax = 1600) {
+export async function aCanvas(blob: Blob, ancho?: number, alto?: number, ladoMax = 1600) {
   const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
   const e = Math.min(1, ladoMax / Math.max(bmp.width, bmp.height));
   const c = document.createElement("canvas");
