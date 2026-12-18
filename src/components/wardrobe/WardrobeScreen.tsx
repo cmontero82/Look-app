@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { Capa, OrigenPrenda } from "@/types/domain";
-import { ARMARIO_DEMO } from "@/lib/demo";
+import { useArmario, usePrendasVisibles } from "@/store/armario";
 import { Boton, Card, Chip } from "@/components/ui/primitives";
 import { AddGarmentSheet } from "./AddGarmentSheet";
 import { SubjectSheet } from "./SubjectSheet";
@@ -16,8 +16,12 @@ export function WardrobeScreen() {
   const [alta, setAlta] = useState(false);
   const [gemelo, setGemelo] = useState(false);
 
-  const colores = useMemo(() => [...new Set(ARMARIO_DEMO.map((p) => p.colores[0]?.nombre).filter(Boolean))] as string[], []);
-  const prendas = ARMARIO_DEMO.filter(
+  const todas = usePrendasVisibles();
+  const nPropias = useArmario((s) => s.propias.length);
+  const ejemplos = useArmario((s) => s.mostrarEjemplos);
+  const { setMostrarEjemplos, borrarPrenda } = useArmario.getState();
+  const colores = useMemo(() => [...new Set(todas.map((p) => p.colores[0]?.nombre).filter(Boolean))] as string[], [todas]);
+  const prendas = todas.filter(
     (p) => (!capa || p.capa === capa) && (!origen || p.origen === origen) && (!color || p.colores[0]?.nombre === color),
   );
 
@@ -26,10 +30,10 @@ export function WardrobeScreen() {
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-[28px] font-semibold tracking-tight">Armario</h1>
-          <p className="text-[14px] text-tenue">{ARMARIO_DEMO.length} prendas · propias y de tienda en un mismo sitio</p>
+          <p className="text-[14px] text-tenue">{nPropias} {nPropias === 1 ? "prenda tuya" : "prendas tuyas"}{ejemplos ? " · mostrando ejemplos" : ""}</p>
         </div>
         <div className="flex gap-2">
-          <Boton onClick={() => setGemelo(true)}>Mi gemelo</Boton>
+          <Boton onClick={() => setGemelo(true)}>Tu foto</Boton>
           <Boton variante="primario" onClick={() => setAlta(true)}>＋ Añadir prenda</Boton>
         </div>
       </header>
@@ -43,7 +47,17 @@ export function WardrobeScreen() {
         <Chip activo={origen === "captura"} onClick={() => setOrigen(origen === "captura" ? null : "captura")}>Capturas</Chip>
         <span className="mx-1 w-px bg-linea" />
         {colores.map((c) => <Chip key={c} activo={color === c} onClick={() => setColor(color === c ? null : c)}>{c}</Chip>)}
+        <span className="mx-1 w-px bg-linea" />
+        <Chip activo={ejemplos} onClick={() => setMostrarEjemplos(!ejemplos)}>Ver ejemplos</Chip>
       </div>
+
+      {prendas.length === 0 && (
+        <Card className="mb-6 p-8 text-center">
+          <p className="text-[15px] font-medium">Tu armario está vacío</p>
+          <p className="mt-1 text-[13px] text-tenue">Haz una foto a una prenda extendida o colgada y quitaré el fondo aquí mismo, en tu móvil.</p>
+          <Boton variante="primario" className="mt-4" onClick={() => setAlta(true)}>＋ Añadir mi primera prenda</Boton>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {prendas.map((p) => (
@@ -56,6 +70,11 @@ export function WardrobeScreen() {
               <span className="h-3.5 w-3.5 rounded-full border border-black/10" style={{ background: p.colores[0]?.hex }} />
               <span className="flex-1 truncate text-[13px]">{p.nombre}</span>
               {p.tienda?.precio && <span className="text-[12px] text-tenue">{p.tienda.precio} €</span>}
+              {p.id.startsWith("u_") ? (
+                <button aria-label={`Borrar ${p.nombre}`} className="text-[12px] text-tenue hover:text-red-500" onClick={() => confirm(`¿Borrar ${p.nombre}?`) && borrarPrenda(p.id)}>✕</button>
+              ) : (
+                <span className="rounded-full bg-black/[0.05] px-2 py-0.5 text-[10px] text-tenue">ejemplo</span>
+              )}
             </div>
           </Card>
         ))}

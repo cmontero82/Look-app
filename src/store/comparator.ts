@@ -4,9 +4,10 @@
  * Zustand: sin providers, selectores finos (cada visor solo se re-renderiza con lo suyo).
  */
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { Angulo, Capa, Iluminacion, ItemLook } from "@/types/domain";
 import { AZIMUT } from "@/types/domain";
-import { prendaPorId } from "@/lib/demo";
+import { prendaPorId } from "@/store/armario";
 
 export type LadoLook = "A" | "B";
 
@@ -42,13 +43,17 @@ interface EstadoComparador {
   alternarAutoGiro: () => void;
   alternarFavorito: (l: LadoLook) => void;
   alternarAsistente: () => void;
+  /** Quita de los looks las prendas que ya no existen (ejemplos ocultos o borradas). */
+  limpiarHuerfanas: () => void;
 }
 
 const capaDe = (id: string) => prendaPorId(id)?.capa;
 const norm = (a: number) => ((a % 360) + 360) % 360;
 const otro = (l: LadoLook): LadoLook => (l === "A" ? "B" : "A");
 
-export const useComparador = create<EstadoComparador>()((set) => ({
+export const useComparador = create<EstadoComparador>()(
+  persist(
+  (set) => ({
   looks: {
     A: {
       nombre: "Look A",
@@ -145,6 +150,17 @@ export const useComparador = create<EstadoComparador>()((set) => ({
   alternarAutoGiro: () => set((s) => ({ camara: { ...s.camara, autoGiro: !s.camara.autoGiro } })),
   alternarFavorito: (l) => set((s) => ({ looks: { ...s.looks, [l]: { ...s.looks[l], favorito: !s.looks[l].favorito } } })),
   alternarAsistente: () => set((s) => ({ asistenteVisible: !s.asistenteVisible })),
-}));
+  limpiarHuerfanas: () =>
+    set((s) => {
+      const limpiar = (l: LookEditable) => ({ ...l, items: l.items.filter((i) => prendaPorId(i.prendaId)) });
+      const A = limpiar(s.looks.A), B = limpiar(s.looks.B);
+      if (A.items.length === s.looks.A.items.length && B.items.length === s.looks.B.items.length) return s;
+      return { looks: { A, B } };
+    }),
+}),
+    // Se recuerdan los looks y la luz entre visitas (en este dispositivo).
+    { name: "looks-comparador", skipHydration: true, partialize: (s) => ({ looks: s.looks, iluminacion: s.iluminacion, asistenteVisible: s.asistenteVisible }) },
+  ),
+);
 
 export const ladoOpuesto = otro;

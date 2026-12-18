@@ -7,7 +7,7 @@
 import { memo } from "react";
 import type { Iluminacion, ItemLook } from "@/types/domain";
 import { colocarPrenda, zCapa, type KeypointsSujeto } from "@/lib/layers";
-import { prendaPorId } from "@/lib/demo";
+import { prendaPorId, useArmario } from "@/store/armario";
 import { LUCES } from "./lighting";
 
 interface Props {
@@ -21,6 +21,8 @@ interface Props {
 
 export const LayeredView2D = memo(function LayeredView2D({ sujetoSrc, sujetoAspecto, keypoints, items, iluminacion, className }: Props) {
   const luz = LUCES[iluminacion];
+  useArmario((s) => s.propias); // re-render al ajustar o borrar prendas
+  useArmario((s) => s.mostrarEjemplos);
   return (
     <div className={`relative h-full w-full ${className ?? ""}`} style={{ background: luz.fondo }}>
       <div
@@ -34,7 +36,7 @@ export const LayeredView2D = memo(function LayeredView2D({ sujetoSrc, sujetoAspe
           .map((i) => {
             const p = prendaPorId(i.prendaId);
             if (!p) return null;
-            const c = colocarPrenda(keypoints, p.capa, p.forma.aspecto, p.anclajes, i.ajuste);
+            const c = colocarPrenda(keypoints, p.capa, p.forma.aspecto, p.anclajes, i.ajuste ?? p.ajusteBase);
             return (
               // eslint-disable-next-line @next/next/no-img-element
               <img
@@ -42,7 +44,7 @@ export const LayeredView2D = memo(function LayeredView2D({ sujetoSrc, sujetoAspe
                 src={p.recorteKey}
                 alt={p.nombre}
                 draggable={false}
-                className="absolute select-none transition-[left,top,width] duration-300 ease-out"
+                className="absolute max-w-none select-none transition-[left,top,width] duration-300 ease-out"
                 style={{
                   left: `${c.x * 100}%`,
                   top: `${c.y * 100}%`,

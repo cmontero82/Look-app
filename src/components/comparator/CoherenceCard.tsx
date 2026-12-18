@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import type { ItemLook } from "@/types/domain";
 import { evaluarLook, etiquetaFormalidad } from "@/lib/coherence";
-import { prendaPorId } from "@/lib/demo";
+import { prendaPorId } from "@/store/armario";
 
 /** Asistente de coherencia: discreto, plegable y siempre explicable. */
 export function CoherenceCard({ items }: { items: ItemLook[] }) {

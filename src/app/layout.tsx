@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import "./globals.css";
+import { ArmarioLoader } from "@/components/ArmarioLoader";
 
 export const metadata: Metadata = {
   title: "LOOKs · Vestidor virtual",
@@ -14,6 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="es">
       <body className="min-h-dvh">
+        <ArmarioLoader />
         <nav className="vidrio sticky top-0 z-30 border-b border-black/5">
           <div className="mx-auto flex h-12 max-w-7xl items-center gap-6 px-4 text-[13px]">
             <Link href="/" className="text-[15px] font-semibold tracking-tight">LOOKs</Link>

@@ -5,8 +5,10 @@ Next.js 16 + React 19 + TypeScript + Tailwind 4 + React Three Fiber 9 + Zustand 
 ## Pruébalo
 
 - **Demo online**: https://cmontero82.github.io/Look-app/comparar/ (se publica sola con cada cambio en `main` mediante GitHub Pages).
-- La demo usa un maniquí y un armario de ejemplo: monta dos looks, gira con el ratón o el dedo, cambia la luz y compara con el deslizador antes/después.
-- La demo online es solo el cliente: la subida de prendas y el gemelo digital necesitan el servidor (ver abajo).
+- **Con tu foto y tus prendas reales**: en el comparador toca **＋ Mi foto** (de cuerpo entero, de frente) y **＋ Prenda** (foto de la prenda extendida o colgada, o una captura de tienda). El fondo se quita con IA **en tu propio dispositivo**: las fotos no se suben a ningún servidor y se guardan solo en tu navegador. La primera vez se descarga el modelo de recorte (~40 MB).
+- Cada prenda se coloca sola sobre tu foto; con el botón ⤢ puedes afinar tamaño y posición (vale para Look A y B).
+- Si aún no has subido nada, verás un maniquí y prendas de ejemplo dibujadas para probar el comparador y el giro 360°.
+- Para el mejor resultado: pared lisa detrás, buena luz, ropa ajustada en tu foto y prendas fotografiadas de frente.
 
 ## Arrancar en local
 
@@ -58,6 +60,10 @@ src/
   store/comparator.ts    estado A/B (duplicar, intercambiar capa, sincronía de cámara…)
   types/domain.ts        modelo de dominio compartido
 ```
+
+## Licencias
+
+El recorte en el navegador usa [`@imgly/background-removal`](https://github.com/imgly/background-removal-js) (AGPL-3.0). Es compatible con este repositorio público; para un producto comercial de código cerrado habría que sustituirlo o licenciarlo.
 
 ## Siguientes pasos
 

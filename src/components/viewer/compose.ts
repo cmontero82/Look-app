@@ -8,7 +8,7 @@
  */
 import type { Angulo, ItemLook } from "@/types/domain";
 import { colocarPrenda, zCapa, type KeypointsSujeto } from "@/lib/layers";
-import { prendaPorId } from "@/lib/demo";
+import { prendaPorId } from "@/store/armario";
 
 const cacheImg = new Map<string, Promise<HTMLImageElement>>();
 export function cargarImagen(src: string): Promise<HTMLImageElement> {
@@ -68,7 +68,7 @@ export async function componerVista(e: EntradaComposicion): Promise<HTMLCanvasEl
 
   for (const { i, p } of capas) {
     const img = await cargarImagen(p.traseraKey && espalda ? p.traseraKey : p.recorteKey);
-    const caja = colocarPrenda(e.keypoints, p.capa, p.forma.aspecto, p.anclajes, i.ajuste);
+    const caja = colocarPrenda(e.keypoints, p.capa, p.forma.aspecto, p.anclajes, i.ajuste ?? p.ajusteBase);
     if (espalda && !p.traseraKey) ctx.filter = "brightness(0.9)";
     ctx.drawImage(img, caja.x * ancho, caja.y * alto, caja.w * ancho, caja.h * alto);
     ctx.filter = "none";

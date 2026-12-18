@@ -1,13 +1,14 @@
 "use client";
 import type { ItemLook } from "@/types/domain";
-import { KEYPOINTS_MANIQUI, SUJETO_ASPECTO, maniqui } from "@/lib/demo";
+import { sujetoActivo } from "@/store/armario";
 import { componerVista } from "@/components/viewer/compose";
 
 /** Obtiene la imagen actual de un visor (canvas WebGL) o compone la vista frontal. */
 async function imagenDeVisor(raiz: HTMLElement | null, items: ItemLook[]): Promise<CanvasImageSource & { width: number; height: number }> {
   const gl = raiz?.querySelector("canvas");
   if (gl) return gl;
-  return componerVista({ sujetoSrc: maniqui(), sujetoAspecto: SUJETO_ASPECTO, keypoints: KEYPOINTS_MANIQUI, items, angulo: "frente" });
+  const s = sujetoActivo();
+  return componerVista({ sujetoSrc: s.src, sujetoAspecto: s.aspecto, keypoints: s.keypoints, items, angulo: "frente" });
 }
 
 /** Genera una captura A | B lista para compartir (Web Share API o descarga). */

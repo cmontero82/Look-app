@@ -10,15 +10,13 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useState } from "react";
 import { ANGULOS, AZIMUT, type Iluminacion, type ItemLook } from "@/types/domain";
 import { detectarNivelVisor, type NivelVisor } from "@/lib/capabilities";
-import { KEYPOINTS_MANIQUI, SUJETO_ASPECTO, maniqui } from "@/lib/demo";
+import { useSujetoActivo } from "@/store/armario";
 import { componerVista } from "./compose";
 import { LayeredView2D } from "./LayeredView2D";
 import type { VistaAngular } from "./MultiViewViewer";
 
 const MultiViewViewer = dynamic(() => import("./MultiViewViewer"), { ssr: false });
 const Avatar3DViewer = dynamic(() => import("./Avatar3DViewer"), { ssr: false });
-
-const SUJETO = maniqui();
 
 interface Props {
   items: ItemLook[];
@@ -37,7 +35,10 @@ export function LookViewer(p: Props) {
   const [nivel, setNivel] = useState<NivelVisor>("2d");
   const [vistas, setVistas] = useState<VistaAngular[] | null>(null);
 
-  useEffect(() => setNivel(p.forzarNivel ?? detectarNivelVisor()), [p.forzarNivel]);
+  const sujeto = useSujetoActivo();
+  // Con tu foto real se usa el 2D por capas: el giro 360° de una persona real
+  // necesita vistas generadas por IA (Fase 2) o fotos de perfil y espalda.
+  useEffect(() => setNivel(sujeto.propio ? "2d" : (p.forzarNivel ?? detectarNivelVisor())), [p.forzarNivel, sujeto.propio]);
 
   // Clave estable de la combinación visible (equivalente cliente del comboHash).
   const clave = useMemo(
@@ -51,7 +52,7 @@ export function LookViewer(p: Props) {
     Promise.all(
       ANGULOS.map(async (angulo) => ({
         azimut: AZIMUT[angulo],
-        imagen: await componerVista({ sujetoSrc: SUJETO, sujetoAspecto: SUJETO_ASPECTO, keypoints: KEYPOINTS_MANIQUI, items: p.items, angulo }),
+        imagen: await componerVista({ sujetoSrc: sujeto.src, sujetoAspecto: sujeto.aspecto, keypoints: sujeto.keypoints, items: p.items, angulo }),
       })),
     ).then((v) => vivo && setVistas(v));
     return () => { vivo = false; };
@@ -65,7 +66,7 @@ export function LookViewer(p: Props) {
     return (
       <MultiViewViewer
         vistas={vistas}
-        aspecto={SUJETO_ASPECTO}
+        aspecto={sujeto.aspecto}
         azimut={p.azimut}
         onAzimut={p.onAzimut}
         zoom={p.zoom}
@@ -75,5 +76,5 @@ export function LookViewer(p: Props) {
       />
     );
   }
-  return <LayeredView2D sujetoSrc={SUJETO} sujetoAspecto={SUJETO_ASPECTO} keypoints={KEYPOINTS_MANIQUI} items={p.items} iluminacion={p.iluminacion} />;
+  return <LayeredView2D sujetoSrc={sujeto.src} sujetoAspecto={sujeto.aspecto} keypoints={sujeto.keypoints} items={p.items} iluminacion={p.iluminacion} />;
 }
