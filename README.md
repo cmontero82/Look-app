@@ -71,3 +71,11 @@ El recorte en el navegador usa [`@imgly/background-removal`](https://github.com/
 2. Sustituir `storage.ts` por S3/R2 privado con URLs firmadas.
 3. Desplegar un worker GPU que implemente `/vton`, `/multiview`, `/avatar3d` (contrato en `providers/http.ts`).
 4. Auth (Supabase Auth o Auth.js) y sustituir los `usuarioId = "demo"`.
+
+## Probar con IA (gratis)
+
+En cada look, **✨ Probar con IA** viste tu foto con una prenda usando demos públicas y gratuitas de Hugging Face (IDM-VTON, CatVTON, OOTDiffusion). Si una va lenta o no carga, se elige otra en el selector. Sin cuenta hay un cupo diario pequeño; con un token gratuito de Hugging Face (tipo «Read») hay más.
+
+De reserva, **Mi Colab**: abre [`colab/LOOKs_probador.ipynb`](https://colab.research.google.com/github/cmontero82/Look-app/blob/main/colab/LOOKs_probador.ipynb), elige GPU T4, «Ejecutar todo» y pega en la app la dirección `…gradio.live` que aparece.
+
+Solo al pulsar «Generar» se envían tu foto y la de la prenda a la demo elegida. Revisa la licencia de cada modelo: la mayoría son solo para uso no comercial.

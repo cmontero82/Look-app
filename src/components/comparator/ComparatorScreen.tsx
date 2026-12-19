@@ -21,6 +21,7 @@ import { Boton, Card, Chip, Segmentado } from "@/components/ui/primitives";
 import { BeforeAfterSlider } from "./BeforeAfterSlider";
 import { CoherenceCard } from "./CoherenceCard";
 import { compartirComparativa } from "./share";
+import { TryOnSheet } from "./TryOnSheet";
 
 const NOMBRE_ANGULO: Record<Angulo, string> = { frente: "Frente", perfil_izq: "Perfil izq.", espalda: "Espalda", perfil_der: "Perfil der." };
 const CAPAS: Array<{ capa: Capa; etiqueta: string }> = [
@@ -85,6 +86,7 @@ function ColumnaLook({ lado, raiz }: { lado: LadoLook; raiz: React.RefObject<HTM
   const total = look.items.reduce((s, i) => s + (prendaPorId(i.prendaId)?.tienda?.precio ?? 0), 0);
   useArmario((s) => s.propias); // re-render al cambiar nombres o ajustes
   const [ajustando, setAjustando] = useState<string | null>(null);
+  const [ia, setIa] = useState(false);
 
   return (
     <Card className={`flex min-w-0 flex-1 flex-col overflow-hidden transition ${activo ? "ring-2 ring-acento/60" : ""}`}>
@@ -103,6 +105,8 @@ function ColumnaLook({ lado, raiz }: { lado: LadoLook; raiz: React.RefObject<HTM
       </div>
 
       <div className="space-y-3 p-3 sm:p-4">
+        <Boton variante="primario" className="w-full" onClick={() => setIa(true)}>✨ Probar con IA</Boton>
+        <TryOnSheet lado={lado} abierto={ia} onCerrar={() => setIa(false)} />
         <div className="flex flex-wrap gap-1.5">
           {CAPAS.map(({ capa, etiqueta }) => {
             const deCapa = look.items.filter((i) => prendaPorId(i.prendaId)?.capa === capa);

@@ -5,16 +5,15 @@
  * a partir de la silueta para colocar las prendas encima.
  */
 import { useState } from "react";
-import { aCanvas, canvasABlob, quitarFondo, recortarAContenido } from "@/lib/local/recorte";
+import { aCanvas, quitarFondo } from "@/lib/local/recorte";
+import { guardarRecorteComoSujeto } from "@/lib/local/sujeto";
 import { leer } from "@/lib/local/db";
-import { estimarKeypoints } from "@/lib/local/analisis";
 import { useArmario, type SujetoGuardado } from "@/store/armario";
 import { Boton, Sheet } from "@/components/ui/primitives";
 import { MaskEditor } from "@/components/ui/MaskEditor";
 
 export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
   const sujeto = useArmario((s) => s.sujeto);
-  const guardarSujeto = useArmario((s) => s.guardarSujeto);
   const borrarSujeto = useArmario((s) => s.borrarSujeto);
   const [estado, setEstado] = useState<{ texto: string; fraccion: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,19 +56,8 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
 
   async function confirmar(c: HTMLCanvasElement) {
     try {
-      const limpio = recortarAContenido(c, 0.03);
-      if (!limpio) throw new Error("No ha quedado nada de la foto. Pulsa Deshacer o Recuperar.");
-      const ctx = limpio.getContext("2d")!;
-      const rgba = { data: ctx.getImageData(0, 0, limpio.width, limpio.height).data, ancho: limpio.width, alto: limpio.height };
-      const aspecto = limpio.width / limpio.height;
-      if (aspecto > 0.75) setAviso("La foto no parece de cuerpo entero. Para que la ropa encaje, sal de la cabeza a los pies.");
-      await guardarSujeto({
-        imagen: await canvasABlob(limpio, "image/webp", 0.94),
-        aspecto,
-        keypoints: estimarKeypoints(rgba),
-        original: edicion ? await canvasABlob(edicion.original, "image/jpeg", 0.92) : undefined,
-        recorteCompleto: await canvasABlob(c, "image/png"),
-      });
+      const av = await guardarRecorteComoSujeto(c, edicion?.original);
+      if (av) setAviso(av);
       setEdicion(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar la foto");
