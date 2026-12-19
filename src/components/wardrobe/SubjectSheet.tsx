@@ -15,6 +15,8 @@ import { MaskEditor } from "@/components/ui/MaskEditor";
 export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar: () => void }) {
   const sujeto = useArmario((s) => s.sujeto);
   const borrarSujeto = useArmario((s) => s.borrarSujeto);
+  const tieneOriginal = useArmario((s) => s.tieneOriginal);
+  const volverAOriginal = useArmario((s) => s.volverAOriginal);
   const [estado, setEstado] = useState<{ texto: string; fraccion: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -97,6 +99,7 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
           <>
             <Boton onClick={() => borrarSujeto()}>Borrar mi foto</Boton>
             <Boton onClick={editarGuardado}>Editar recorte</Boton>
+            {tieneOriginal && <Boton onClick={() => volverAOriginal()}>↺ Foto original</Boton>}
             <label className="inline-flex h-9 cursor-pointer items-center rounded-[var(--radius-control)] bg-black/[0.05] px-3.5 text-[13px] font-medium">
               Cambiar foto
               <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && procesar(e.target.files[0])} />

@@ -1,4 +1,4 @@
-:HL["/looks-app/_next/static/chunks/1ewd5daw2yv-0.css","style"]
+:HL["/looks-app/_next/static/chunks/240bwjy5f7be6.css","style"]
 2:[["children",{"s":"__PAGE__","h":160}]]
 1:[["children",{"s":"comparar","h":96,"c":"$Q2"}]]
-0:{"b":"xYWZEyQBGhV2oVZ79dTLy","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
+0:{"b":"oGa7-SduE9hvR1u91ufCK","t":{"t":{"s":"","h":80,"c":"$Q1"}}}

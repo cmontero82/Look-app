@@ -12,7 +12,7 @@
  */
 import type { Capa } from "@/types/domain";
 
-export type IdServidor = "idm" | "catvton" | "ootd" | "propio";
+export type IdServidor = "idm" | "leffa" | "catvton" | "ootd" | "propio";
 
 export interface Servidor {
   id: IdServidor;
@@ -28,8 +28,9 @@ const ARRIBA: Capa[] = ["base", "intermedia", "exterior"];
 
 export const SERVIDORES: Servidor[] = [
   { id: "idm", nombre: "IDM-VTON", descripcion: "La mejor calidad en camisas, jerséis y chaquetas.", espacios: ["yisol/IDM-VTON"], capas: ARRIBA },
-  { id: "catvton", nombre: "CatVTON", descripcion: "Parte de arriba, pantalones o conjunto completo.", espacios: ["zhengchong/CatVTON", "xiaozaa/catvton-flux-try-on"], capas: [...ARRIBA, "inferior"] },
+  { id: "leffa", nombre: "Leffa", descripcion: "Arriba, pantalones o vestidos. La más recomendable para pantalones.", espacios: ["franciszzj/Leffa"], capas: [...ARRIBA, "inferior"] },
   { id: "ootd", nombre: "OOTDiffusion", descripcion: "Arriba, pantalones o vestidos. Algo más lento.", espacios: ["levihsu/OOTDiffusion"], capas: [...ARRIBA, "inferior"] },
+  { id: "catvton", nombre: "CatVTON", descripcion: "Parte de arriba, pantalones o conjunto completo.", espacios: ["zhengchong/CatVTON", "xiaozaa/catvton-flux-try-on"], capas: [...ARRIBA, "inferior"] },
   { id: "propio", nombre: "Mi Colab", descripcion: "Pega la dirección que te da el cuaderno de Colab (…gradio.live).", espacios: [], capas: [...ARRIBA, "inferior"] },
 ];
 
@@ -82,7 +83,7 @@ const esImagen = (p: Parametro) => /image|editor|file/i.test(p.component ?? "") 
 function elegirEndpoint(info: InfoApi): { ruta: string | number; ep: Endpoint } {
   const nombrados = Object.entries(info.named_endpoints);
   const conDosImagenes = (ep: Endpoint) => ep.parameters.filter(esImagen).length >= 2;
-  const preferidos = [/tryon|try_on/, /submit/, /process_dc/, /process/, /generate|run|predict/];
+  const preferidos = [/tryon|try_on|_vt$/, /submit/, /process_dc/, /process/, /generate|run|predict/];
   for (const re of preferidos) {
     const hit = nombrados.find(([n, ep]) => re.test(n) && conDosImagenes(ep));
     if (hit) return { ruta: hit[0], ep: hit[1] };
@@ -94,16 +95,22 @@ function elegirEndpoint(info: InfoApi): { ruta: string | number; ep: Endpoint } 
   throw new Error("Esta demo no ofrece una forma de probar prendas desde fuera.");
 }
 
-/** Busca en la respuesta la primera imagen (url) que devuelva la demo. */
-function primeraUrl(x: unknown): string | null {
+/**
+ * Busca en la respuesta la primera imagen que devuelva la demo. Las demos
+ * antiguas devuelven solo la ruta del archivo en el servidor (path/name), sin url:
+ * entonces se construye con la raíz del Space.
+ */
+export function primeraUrl(x: unknown, raiz = ""): string | null {
+  const conRaiz = (ruta: string) => (/^https?:|^data:/.test(ruta) ? ruta : raiz ? `${raiz.replace(/\/$/, "")}/file=${ruta}` : null);
   if (!x) return null;
-  if (typeof x === "string") return /^https?:|^data:image/.test(x) ? x : null;
-  if (Array.isArray(x)) { for (const y of x) { const u = primeraUrl(y); if (u) return u; } return null; }
+  if (typeof x === "string") return /^https?:|^data:image/.test(x) ? x : /^\/?(tmp|private|var)\/.*\.(png|jpe?g|webp)$/i.test(x) ? conRaiz(x) : null;
+  if (Array.isArray(x)) { for (const y of x) { const u = primeraUrl(y, raiz); if (u) return u; } return null; }
   if (typeof x === "object") {
     const o = x as Record<string, unknown>;
-    if (typeof o.url === "string") return o.url;
-    for (const k of ["image", "value", "composite", "background"]) { const u = primeraUrl(o[k]); if (u) return u; }
-    for (const v of Object.values(o)) { const u = primeraUrl(v); if (u) return u; }
+    if (typeof o.url === "string" && o.url) return o.url;
+    for (const k of ["path", "name"]) if (typeof o[k] === "string" && /\.(png|jpe?g|webp)$/i.test(o[k] as string)) { const u = conRaiz(o[k] as string); if (u) return u; }
+    for (const k of ["image", "value", "composite", "background"]) { const u = primeraUrl(o[k], raiz); if (u) return u; }
+    for (const v of Object.values(o)) { const u = primeraUrl(v, raiz); if (u) return u; }
   }
   return null;
 }
@@ -147,7 +154,8 @@ export async function probarConIA(req: PeticionPrueba): Promise<{ imagen: Blob; 
           if (s.status === "error") ultimoError = new Error(s.detail ?? "La demo no está disponible");
         },
       });
-      const info = (await cliente.view_api()) as unknown as InfoApi;
+      const info = (await cliente.view_api().catch(() => null)) as unknown as InfoApi | null;
+      if (!info?.named_endpoints) throw new Error("Space no disponible: no publica su API");
       const { ruta, ep } = elegirEndpoint(info);
 
       const datos = construirDatos(ep, (esPrenda) => handle_file(esPrenda ? prenda.blob : persona.blob), req.prendaNombre, req.capa);
@@ -165,8 +173,10 @@ export async function probarConIA(req: PeticionPrueba): Promise<{ imagen: Blob; 
           break;
         }
       }
-      const url = primeraUrl(resultado);
-      if (!url) throw new Error("La demo no devolvió ninguna imagen");
+      const cfg = (cliente as unknown as { config?: { root?: string; api_prefix?: string } }).config;
+      const raiz = (cfg?.root ?? "") + (cfg?.api_prefix ?? "");
+      const url = primeraUrl(resultado, raiz);
+      if (!url) throw new Error(`La demo no devolvió ninguna imagen. Respuesta: ${JSON.stringify(resultado)?.slice(0, 160) ?? "vacía"}`);
       req.progreso({ texto: "Descargando el resultado" });
       const r = await fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
       if (!r.ok) throw new Error(`No se pudo descargar el resultado (${r.status})`);
@@ -193,6 +203,12 @@ export function construirDatos(ep: Endpoint, archivo: (esPrenda: boolean) => unk
     }
     if (comp === "textbox" || /garment_des|description|prompt/.test(n)) return prendaNombre || "garment";
     if (/category|cloth_type|garment_type|tipo/.test(n)) return etiquetaCategoria(capa, p.type?.enum);
+    if (/model_type/.test(n)) {
+      const ops = (p.type?.enum ?? []).map(String);
+      const dc = ops.find((o) => /dress_code|dresscode/i.test(o));
+      const hd = ops.find((o) => /viton/i.test(o));
+      return capa === "inferior" ? (dc ?? p.parameter_default) : (hd ?? p.parameter_default);
+    }
     if (/show_type/.test(n)) return (p.type?.enum?.map(String).find((o) => /result only/i.test(o))) ?? p.parameter_default;
     if (/crop/.test(n)) return false;
     if (/auto|mask|is_checked/.test(n) && comp === "checkbox") return true;
@@ -208,7 +224,8 @@ export function elegirEndpointPublico(info: InfoApi) { return elegirEndpoint(inf
 function traducirError(e: unknown): Error {
   const m = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e ?? "");
   if (/quota|zerogpu|exceeded|GPU limit/i.test(m)) return new Error("Se ha acabado el cupo gratuito de GPU de esta demo por hoy. Prueba otra demo, añade tu token gratuito de Hugging Face o espera unas horas.");
-  if (/paused|runtime error|not found|404|could not resolve|Could not get|space metadata/i.test(m)) return new Error("Esta demo no está disponible ahora mismo. Elige otra del selector.");
+  if (/no devolvió ninguna imagen/.test(m)) return new Error(m);
+  if (/paused|runtime error|not found|404|could not resolve|Could not get|space metadata|no disponible|named_endpoints|undefined is not/i.test(m)) return new Error("Esta demo no está disponible ahora mismo. Elige otra del selector.");
   if (/fetch|network|Failed to fetch|cors/i.test(m)) return new Error("No se pudo conectar con la demo. Comprueba la conexión o prueba otra.");
   return new Error(m || "La demo no ha respondido. Prueba otra del selector.");
 }

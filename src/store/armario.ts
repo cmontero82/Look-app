@@ -52,6 +52,11 @@ interface EstadoArmario {
   renombrarPrenda: (id: string, nombre: string) => void;
   guardarSujeto: (s: SujetoGuardado) => Promise<void>;
   borrarSujeto: () => Promise<void>;
+  /** Hay una foto original guardada aparte (porque se usó un resultado de IA como base). */
+  tieneOriginal: boolean;
+  /** Guarda la foto actual como «original» antes de sustituirla por un resultado de IA (solo la primera vez). */
+  respaldarOriginal: () => Promise<void>;
+  volverAOriginal: () => Promise<void>;
   setMostrarEjemplos: (v: boolean) => void;
 }
 
@@ -87,6 +92,7 @@ export const useArmario = create<EstadoArmario>()((set, get) => ({
   cargado: false,
   propias: [],
   sujeto: null,
+  tieneOriginal: false,
   mostrarEjemplos: false,
 
   async cargar() {
@@ -99,6 +105,7 @@ export const useArmario = create<EstadoArmario>()((set, get) => ({
       set({
         propias,
         sujeto: s ? { src: URL.createObjectURL(s.imagen), aspecto: s.aspecto, keypoints: s.keypoints } : null,
+        tieneOriginal: !!(await leer<SujetoGuardado>("sujeto_original")),
         mostrarEjemplos: false,
         cargado: true,
       });
@@ -149,9 +156,26 @@ export const useArmario = create<EstadoArmario>()((set, get) => ({
 
   async borrarSujeto() {
     await borrar("sujeto");
+    await borrar("sujeto_original");
     const prev = get().sujeto;
     if (prev) URL.revokeObjectURL(prev.src);
-    set({ sujeto: null });
+    set({ sujeto: null, tieneOriginal: false });
+  },
+
+  async respaldarOriginal() {
+    if (get().tieneOriginal) return;
+    const actual = await leer<SujetoGuardado>("sujeto");
+    if (!actual) return;
+    await guardar("sujeto_original", actual);
+    set({ tieneOriginal: true });
+  },
+
+  async volverAOriginal() {
+    const o = await leer<SujetoGuardado>("sujeto_original");
+    if (!o) return;
+    await get().guardarSujeto(o);
+    await borrar("sujeto_original");
+    set({ tieneOriginal: false });
   },
 
   setMostrarEjemplos(v) {

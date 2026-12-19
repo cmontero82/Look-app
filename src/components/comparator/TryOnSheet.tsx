@@ -25,6 +25,7 @@ const leerAjustes = (): Ajustes => {
 export function TryOnSheet({ lado, abierto, onCerrar }: { lado: LadoLook; abierto: boolean; onCerrar: () => void }) {
   const items = useComparador((s) => s.looks[lado].items);
   const sujeto = useArmario((s) => s.sujeto);
+  const tieneOriginal = useArmario((s) => s.tieneOriginal);
   useArmario((s) => s.propias);
   const prendas = useMemo(
     () => items.map((i) => prendaPorId(i.prendaId)).filter((p): p is NonNullable<typeof p> => !!p && PREFERENCIA.includes(p.capa)),
@@ -75,9 +76,10 @@ export function TryOnSheet({ lado, abierto, onCerrar }: { lado: LadoLook; abiert
       setProgreso({ texto: "Recortando el resultado" });
       const archivo = new File([resultado.blob], "probador.jpg", { type: "image/jpeg" });
       const { canvas, original } = await quitarFondo(archivo, (texto, fraccion) => setProgreso({ texto, fraccion }));
+      await useArmario.getState().respaldarOriginal();
       await guardarRecorteComoSujeto(canvas, original);
       if (prenda) useComparador.getState().alternarVisible(lado, prenda.id);
-      setAviso("Ya es tu foto. He ocultado esa prenda en el look para que no se superponga; ahora puedes probarte otra encima. Si el recorte necesita retoque, usa «Mi foto» › Editar recorte.");
+      setAviso("Ya es tu foto. He ocultado esa prenda en el look para que no se superponga; ahora puedes probarte otra encima. Cuando quieras, «Volver a mi foto original».");
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo guardar como tu foto");
     } finally {
@@ -122,7 +124,7 @@ export function TryOnSheet({ lado, abierto, onCerrar }: { lado: LadoLook; abiert
                 <a href={COLAB} target="_blank" rel="noreferrer" className="text-[12px] text-acento">Abrir el cuaderno de Colab ›</a>
               </div>
             )}
-            {noSabe && <p className="mt-1.5 text-[12px] text-aviso">{servidor.nombre} solo viste la parte de arriba. Para pantalones elige CatVTON u OOTDiffusion.</p>}
+            {noSabe && <p className="mt-1.5 text-[12px] text-aviso">{servidor.nombre} solo viste la parte de arriba. Para pantalones elige Leffa u OOTDiffusion.</p>}
           </div>
 
           <div>
@@ -173,11 +175,16 @@ export function TryOnSheet({ lado, abierto, onCerrar }: { lado: LadoLook; abiert
               {aviso && <p className="text-[12px] text-aviso">{aviso}</p>}
               <div className="flex flex-wrap justify-end gap-2">
                 <a href={resultado.url} download="looks-probador.jpg" className="inline-flex h-9 items-center rounded-[var(--radius-control)] bg-black/[0.05] px-3.5 text-[13px] font-medium">Descargar</a>
-                <Boton onClick={usarComoFoto} disabled={ocupado}>Usar como mi foto</Boton>
+                <Boton onClick={usarComoFoto} disabled={ocupado}>Usar como base</Boton>
               </div>
             </div>
           )}
 
+          {tieneOriginal && (
+            <button className="text-[12px] text-acento" disabled={ocupado} onClick={() => { void useArmario.getState().volverAOriginal(); setAviso(null); }}>
+              ↺ Volver a mi foto original
+            </button>
+          )}
           <div className="flex justify-end gap-2">
             <Boton onClick={onCerrar}>Cerrar</Boton>
             <Boton variante="primario" onClick={generar} disabled={ocupado || !prenda || !!noSabe}>

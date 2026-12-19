@@ -74,7 +74,7 @@ El recorte en el navegador usa [`@imgly/background-removal`](https://github.com/
 
 ## Probar con IA (gratis)
 
-En cada look, **✨ Probar con IA** viste tu foto con una prenda usando demos públicas y gratuitas de Hugging Face (IDM-VTON, CatVTON, OOTDiffusion). Si una va lenta o no carga, se elige otra en el selector. Sin cuenta hay un cupo diario pequeño; con un token gratuito de Hugging Face (tipo «Read») hay más.
+En cada look, **✨ Probar con IA** viste tu foto con una prenda usando demos públicas y gratuitas de Hugging Face (IDM-VTON, Leffa, OOTDiffusion, CatVTON). Si una va lenta o no carga, se elige otra en el selector. Sin cuenta hay un cupo diario pequeño; con un token gratuito de Hugging Face (tipo «Read») hay más.
 
 De reserva, **Mi Colab**: abre [`colab/LOOKs_probador.ipynb`](https://colab.research.google.com/github/cmontero82/Look-app/blob/main/colab/LOOKs_probador.ipynb), elige GPU T4, «Ejecutar todo» y pega en la app la dirección `…gradio.live` que aparece.
 

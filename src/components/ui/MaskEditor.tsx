@@ -76,6 +76,9 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
   const [pincel, setPincel] = useState(28);
   const [tolerancia, setTolerancia] = useState(45);
   const [zoom, setZoom] = useState(1);
+  // Goma desplazada: el pincel queda por encima del dedo para ver lo que borras.
+  const [desplazada, setDesplazada] = useState(true);
+  const [cursor, setCursor] = useState<{ x: number; y: number; activo: boolean } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const historial = useRef<ImageData[]>([]);
   const [nHist, setNHist] = useState(0);
@@ -107,12 +110,16 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
     setNHist(historial.current.length);
   };
 
-  const aLienzo = (e: React.PointerEvent) => {
+  const DESPLAZAMIENTO = 80; // px en pantalla por encima del dedo
+  const aLienzo = (e: React.PointerEvent, conDesplazamiento = false) => {
     const r = ref.current!.getBoundingClientRect();
+    const dy = conDesplazamiento && desplazada && e.pointerType !== "mouse" ? DESPLAZAMIENTO : 0;
+    const cx = e.clientX - r.left, cy = e.clientY - r.top - dy;
     return {
-      x: Math.round(((e.clientX - r.left) / r.width) * ref.current!.width),
-      y: Math.round(((e.clientY - r.top) / r.height) * ref.current!.height),
+      x: Math.round((cx / r.width) * ref.current!.width),
+      y: Math.round((cy / r.height) * ref.current!.height),
       escala: ref.current!.width / r.width,
+      css: { x: cx, y: cy },
     };
   };
 
@@ -153,9 +160,11 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
       return;
     }
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const q = aLienzo(e, true);
     guardarPaso();
-    ultimo.current = { x: p.x, y: p.y };
-    trazo(p.x, p.y, p.x, p.y, p.escala);
+    ultimo.current = { x: q.x, y: q.y };
+    setCursor({ ...q.css, activo: true });
+    trazo(q.x, q.y, q.x, q.y, q.escala);
   }
 
   function alMover(e: React.PointerEvent) {
@@ -166,8 +175,10 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
       dedos.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
       return;
     }
-    if (!ultimo.current || modo === "objeto") return;
-    const p = aLienzo(e);
+    if (modo === "objeto") return;
+    const p = aLienzo(e, true);
+    if (!ultimo.current) { if (e.pointerType === "mouse") setCursor({ ...p.css, activo: false }); return; }
+    setCursor({ ...p.css, activo: true });
     trazo(ultimo.current.x, ultimo.current.y, p.x, p.y, p.escala);
     ultimo.current = { x: p.x, y: p.y };
   }
@@ -181,7 +192,7 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
       />
       <p className="text-[12px] text-tenue">
         {modo === "objeto" && "Toca lo que sobre (una mochila, una silla…) y se quita todo lo de ese color. Si asoma por varios lados, toca en cada uno."}
-        {modo === "borrar" && "Pasa el dedo por lo que sobre y esté pegado a ti."}
+        {modo === "borrar" && "Pasa el dedo por lo que sobre. El círculo rojo marca lo que borras: queda por encima del dedo para que lo veas."}
         {modo === "recuperar" && "Pasa el dedo por lo que falte (un brazo, un pie) y vuelve de la foto original."}
       </p>
       <div ref={scrollRef} className="max-h-[55vh] overflow-auto rounded-2xl">
@@ -191,20 +202,35 @@ export function MaskEditor({ original, recorte, onListo, onCancelar }: Props) {
           ref={ref}
           onPointerDown={alPulsar}
           onPointerMove={alMover}
-          onPointerUp={(e) => { dedos.current.delete(e.pointerId); ultimo.current = null; }}
+          onPointerUp={(e) => { dedos.current.delete(e.pointerId); ultimo.current = null; setCursor((c) => (c ? { ...c, activo: false } : c)); }}
           onPointerCancel={(e) => { dedos.current.delete(e.pointerId); ultimo.current = null; }}
           className="relative block w-auto max-w-none touch-none"
-          style={{ cursor: modo === "objeto" ? "pointer" : "crosshair", height: `calc(55vh * ${zoom})` }}
+          style={{ cursor: modo === "objeto" ? "pointer" : "none", height: `calc(55vh * ${zoom})` }}
         />
+        {cursor && modo !== "objeto" && (
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute rounded-full border-2 ${modo === "borrar" ? "border-red-500 bg-red-500/15" : "border-acento bg-acento/15"} ${cursor.activo ? "" : "opacity-70"}`}
+            style={{ width: pincel, height: pincel, left: cursor.x - pincel / 2, top: cursor.y - pincel / 2, boxShadow: "0 0 0 1px rgba(255,255,255,.9)" }}
+          >
+            <span className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white ring-1 ring-black/40" />
+          </div>
+        )}
       </div>
       </div>
       <div className="flex items-center gap-2 text-[12px]">
         <span className="text-tenue">Zoom</span>
-        {[1, 2, 3].map((z) => (
+        {[1, 2, 3, 4, 5].map((z) => (
           <button key={z} onClick={() => setZoom(z)} className={`h-7 rounded-full px-3 ${zoom === z ? "bg-tinta text-white" : "bg-black/[0.05]"}`}>{z}×</button>
         ))}
-        {zoom > 1 && <span className="text-tenue">Desliza con dos dedos para moverte</span>}
       </div>
+      {zoom > 1 && <p className="-mt-1 text-[12px] text-tenue">Desliza con dos dedos para moverte por la foto.</p>}
+      {modo !== "objeto" && (
+        <label className="flex items-center gap-2 text-[12px]">
+          <input type="checkbox" checked={desplazada} onChange={(e) => setDesplazada(e.target.checked)} className="accent-[var(--color-acento)]" />
+          <span>Goma por encima del dedo <span className="text-tenue">(toca un poco por debajo del círculo para seguir donde lo dejaste)</span></span>
+        </label>
+      )}
       {modo === "objeto" && (
         <label className="flex items-center gap-3 text-[12px]">
           <span className="text-tenue">Tolerancia de color</span>
