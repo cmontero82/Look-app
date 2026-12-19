@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 import { CAPA_POR_CATEGORIA, type Capa, type Categoria, type ColorEtiqueta, type AnclajesPrenda } from "@/types/domain";
 import { recortarRegion } from "@/lib/image/compress";
 import { proponerCajaProducto, type Caja } from "@/lib/image/screenshotCrop";
-import { canvasABlob, quitarFondo, recortarAContenido } from "@/lib/local/recorte";
+import { canvasABlob, encuadrar, limpiarMotas, quitarFondo, recortarAContenido } from "@/lib/local/recorte";
 import { estimarAnclajesPrenda, sugerirCapa } from "@/lib/local/analisis";
 import { coloresDominantes } from "@/lib/color";
 import { useArmario } from "@/store/armario";
@@ -90,7 +90,9 @@ export function AddGarmentSheet({ abierto, onCerrar }: { abierto: boolean; onCer
     try {
       const entrada = fuente === "captura" && caja ? await recortarRegion(archivo, caja, "image/png") : archivo;
       const { canvas, original, metodo } = await quitarFondo(entrada, (texto, fraccion) => setEstado({ texto, fraccion }));
-      setEdicion({ original, recorte: canvas, metodo });
+      limpiarMotas(canvas);
+      const enc = encuadrar(canvas, original);
+      setEdicion({ original: enc.original, recorte: enc.recorte, metodo });
       setEstado(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo procesar la imagen");

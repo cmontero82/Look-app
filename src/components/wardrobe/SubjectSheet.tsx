@@ -5,7 +5,7 @@
  * a partir de la silueta para colocar las prendas encima.
  */
 import { useState } from "react";
-import { aCanvas, quitarFondo } from "@/lib/local/recorte";
+import { aCanvas, encuadrar, limpiarMotas, quitarFondo } from "@/lib/local/recorte";
 import { guardarRecorteComoSujeto } from "@/lib/local/sujeto";
 import { leer } from "@/lib/local/db";
 import { useArmario, type SujetoGuardado } from "@/store/armario";
@@ -27,7 +27,8 @@ export function SubjectSheet({ abierto, onCerrar }: { abierto: boolean; onCerrar
     try {
       const { canvas, original, metodo } = await quitarFondo(f, (texto, fraccion) => setEstado({ texto, fraccion }));
       if (metodo === "color") setAviso("Recorte básico (sin IA en este dispositivo). Retócalo con Borrar y Recuperar.");
-      setEdicion({ original, recorte: canvas });
+      limpiarMotas(canvas);
+      setEdicion(encuadrar(canvas, original));
       setEstado(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo procesar la foto");

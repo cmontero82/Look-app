@@ -77,6 +77,13 @@ async function quitarRelleno(blob: Blob, caja: { x: number; y: number; w: number
   return new Promise<Blob>((ok, ko) => c.toBlob((b) => (b ? ok(b) : ko(new Error("No se pudo leer el resultado"))), "image/jpeg", 0.95));
 }
 
+/** Opciones de un Radio/Dropdown: vienen en type.enum o como Literal['a', 'b'] en python_type. */
+export function opcionesDe(p: Parametro): string[] {
+  if (p.type?.enum?.length) return p.type.enum.map(String);
+  const m = /Literal\[(.*)\]/.exec(p.python_type?.type ?? "");
+  return m ? [...m[1]!.matchAll(/'([^']*)'|"([^"]*)"/g)].map((x) => x[1] ?? x[2] ?? "") : [];
+}
+
 const nombreDe = (p: Parametro) => `${p.parameter_name ?? ""} ${p.label ?? ""}`.toLowerCase();
 const esImagen = (p: Parametro) => /image|editor|file/i.test(p.component ?? "") || /filepath|image/i.test(p.python_type?.type ?? "");
 
@@ -115,9 +122,8 @@ export function primeraUrl(x: unknown, raiz = ""): string | null {
   return null;
 }
 
-function etiquetaCategoria(capa: Capa, opciones: unknown[] | undefined): string {
+function etiquetaCategoria(capa: Capa, ops: string[]): string {
   const abajo = capa === "inferior";
-  const ops = (opciones ?? []).map(String);
   const hit = ops.find((o) => (abajo ? /lower|bottom|pant/i : /upper|top/i).test(o));
   return hit ?? (abajo ? "lower" : "upper");
 }
@@ -149,7 +155,7 @@ export async function probarConIA(req: PeticionPrueba): Promise<{ imagen: Blob; 
       const token = req.tokenHF?.trim().startsWith("hf_") ? (req.tokenHF.trim() as `hf_${string}`) : undefined;
       const cliente = await Client.connect(espacio, {
         hf_token: token,
-        status_callback: (s) => {
+        status_callback: (s: { status: string; detail?: string }) => {
           if (s.status === "sleeping") req.progreso({ texto: "La demo estaba dormida, despertándola (puede tardar un par de minutos)" });
           if (s.status === "error") ultimoError = new Error(s.detail ?? "La demo no está disponible");
         },
@@ -160,19 +166,10 @@ export async function probarConIA(req: PeticionPrueba): Promise<{ imagen: Blob; 
 
       const datos = construirDatos(ep, (esPrenda) => handle_file(esPrenda ? prenda.blob : persona.blob), req.prendaNombre, req.capa);
 
-      req.progreso({ texto: "En cola" });
-      const envio = cliente.submit(ruta, datos);
-      let resultado: unknown = null;
-      for await (const ev of envio) {
-        if (ev.type === "status") {
-          if (ev.stage === "error") throw new Error(typeof ev.message === "string" && ev.message ? ev.message : "La demo devolvió un error");
-          if (ev.queue && ev.position != null && ev.position > 0) req.progreso({ texto: `En cola: ${ev.position} delante de ti` });
-          else if (ev.stage === "pending" || ev.stage === "generating") req.progreso({ texto: "Generando (suele tardar 30–90 s)", fraccion: ev.progress_data?.[0]?.progress ?? undefined });
-        } else if (ev.type === "data") {
-          resultado = ev.data;
-          break;
-        }
-      }
+      req.progreso({ texto: "Generando (suele tardar 30–90 s; más si hay cola)" });
+      // predict() propaga los errores de la demo (cupo, cola…); el iterador de submit() los perdía.
+      const respuesta = (await cliente.predict(ruta, datos)) as { data?: unknown };
+      const resultado = respuesta?.data;
       const cfg = (cliente as unknown as { config?: { root?: string; api_prefix?: string } }).config;
       const raiz = (cfg?.root ?? "") + (cfg?.api_prefix ?? "");
       const url = primeraUrl(resultado, raiz);
@@ -202,14 +199,14 @@ export function construirDatos(ep: Endpoint, archivo: (esPrenda: boolean) => unk
       return comp.includes("editor") ? { background: f, layers: [], composite: null } : f;
     }
     if (comp === "textbox" || /garment_des|description|prompt/.test(n)) return prendaNombre || "garment";
-    if (/category|cloth_type|garment_type|tipo/.test(n)) return etiquetaCategoria(capa, p.type?.enum);
+    if (/category|cloth_type|garment_type|tipo/.test(n)) return etiquetaCategoria(capa, opcionesDe(p));
     if (/model_type/.test(n)) {
-      const ops = (p.type?.enum ?? []).map(String);
+      const ops = opcionesDe(p);
       const dc = ops.find((o) => /dress_code|dresscode/i.test(o));
       const hd = ops.find((o) => /viton/i.test(o));
       return capa === "inferior" ? (dc ?? p.parameter_default) : (hd ?? p.parameter_default);
     }
-    if (/show_type/.test(n)) return (p.type?.enum?.map(String).find((o) => /result only/i.test(o))) ?? p.parameter_default;
+    if (/show_type/.test(n)) return (opcionesDe(p).find((o) => /result only/i.test(o))) ?? p.parameter_default;
     if (/crop/.test(n)) return false;
     if (/auto|mask|is_checked/.test(n) && comp === "checkbox") return true;
     if (/n_samples|samples|num_images/.test(n)) return 1;
@@ -223,7 +220,7 @@ export function elegirEndpointPublico(info: InfoApi) { return elegirEndpoint(inf
 
 function traducirError(e: unknown): Error {
   const m = e instanceof Error ? e.message : typeof e === "object" && e && "message" in e ? String((e as { message: unknown }).message) : String(e ?? "");
-  if (/quota|zerogpu|exceeded|GPU limit/i.test(m)) return new Error("Se ha acabado el cupo gratuito de GPU de esta demo por hoy. Prueba otra demo, añade tu token gratuito de Hugging Face o espera unas horas.");
+  if (/quota|zerogpu|exceeded|GPU limit|runs limit/i.test(m)) return new Error("CUPO: Hugging Face no deja usar sus GPU gratis sin cuenta (o se acabó el cupo de hoy). Crea una cuenta gratuita y pega tu token abajo.");
   if (/no devolvió ninguna imagen/.test(m)) return new Error(m);
   if (/paused|runtime error|not found|404|could not resolve|Could not get|space metadata|no disponible|named_endpoints|undefined is not/i.test(m)) return new Error("Esta demo no está disponible ahora mismo. Elige otra del selector.");
   if (/fetch|network|Failed to fetch|cors/i.test(m)) return new Error("No se pudo conectar con la demo. Comprueba la conexión o prueba otra.");

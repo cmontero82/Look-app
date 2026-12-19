@@ -1,11 +1,12 @@
 "use client";
 /** Guarda un recorte como «tu foto»: encuadra, estima hombros/caderas/tobillos y lo persiste. */
-import { canvasABlob, recortarAContenido } from "@/lib/local/recorte";
+import { canvasABlob, limpiarMotas, recortarAContenido } from "@/lib/local/recorte";
 import { estimarKeypoints } from "@/lib/local/analisis";
 import { useArmario } from "@/store/armario";
 
 /** Devuelve un aviso si la foto no parece de cuerpo entero. */
 export async function guardarRecorteComoSujeto(recorte: HTMLCanvasElement, original?: HTMLCanvasElement): Promise<string | null> {
+  limpiarMotas(recorte);
   const limpio = recortarAContenido(recorte, 0.03);
   if (!limpio) throw new Error("No ha quedado nada de la foto. Pulsa Deshacer o Recuperar.");
   const ctx = limpio.getContext("2d")!;

@@ -63,7 +63,9 @@ export function TryOnSheet({ lado, abierto, onCerrar }: { lado: LadoLook; abiert
       });
       setResultado({ url: URL.createObjectURL(imagen), blob: imagen, demo: espacio });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No ha funcionado. Prueba otra demo.");
+      const m = e instanceof Error ? e.message : "No ha funcionado. Prueba otra demo.";
+      if (m.startsWith("CUPO:")) setVerMas(true);
+      setError(m.replace(/^CUPO:\s*/, ""));
     } finally {
       setProgreso(null);
     }
@@ -127,21 +129,28 @@ export function TryOnSheet({ lado, abierto, onCerrar }: { lado: LadoLook; abiert
             {noSabe && <p className="mt-1.5 text-[12px] text-aviso">{servidor.nombre} solo viste la parte de arriba. Para pantalones elige Leffa u OOTDiffusion.</p>}
           </div>
 
-          <div>
-            <button className="text-[12px] text-acento" onClick={() => setVerMas(!verMas)}>{verMas ? "Ocultar" : "¿Se acaba el cupo? Más tiempo gratis ›"}</button>
-            {verMas && (
-              <div className="mt-2 space-y-1.5 text-[12px] text-tenue">
-                <p>
-                  Sin cuenta, cada demo te deja unos pocos usos al día. Con una cuenta gratuita de Hugging Face tienes más: crea un token de tipo «Read» en{" "}
-                  <a className="text-acento" href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a> y pégalo aquí. Se guarda solo en este móvil.
-                </p>
+          <div className="rounded-2xl bg-black/[0.03] p-3">
+            {ajustes.tokenHF.trim().startsWith("hf_") && !verMas ? (
+              <button className="text-[12px] text-tenue" onClick={() => setVerMas(true)}>✓ Cuenta de Hugging Face conectada · cambiar</button>
+            ) : (
+              <div className="space-y-1.5 text-[12px] text-tenue">
+                <p className="font-medium text-tinta">Necesitas una cuenta gratuita de Hugging Face (una sola vez)</p>
+                <p>Sin cuenta, sus GPU gratis no te dejan generar. Es gratis y no pide tarjeta.</p>
+                <ol className="list-decimal space-y-0.5 pl-4">
+                  <li><a className="text-acento" href="https://huggingface.co/join" target="_blank" rel="noreferrer">Crea la cuenta</a> y confirma el correo.</li>
+                  <li><a className="text-acento" href="https://huggingface.co/settings/tokens/new?tokenType=read" target="_blank" rel="noreferrer">Crea un token de tipo «Read»</a>, ponle cualquier nombre y cópialo (empieza por hf_).</li>
+                  <li>Pégalo aquí. Se guarda solo en este móvil.</li>
+                </ol>
                 <input
                   value={ajustes.tokenHF}
-                  onChange={(e) => setAjustes({ ...ajustes, tokenHF: e.target.value })}
+                  onChange={(e) => setAjustes({ ...ajustes, tokenHF: e.target.value.trim() })}
                   placeholder="hf_…"
                   autoComplete="off"
-                  className="h-9 w-full rounded-[10px] bg-black/[0.05] px-3 font-mono text-[12px] outline-none"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  className="h-9 w-full rounded-[10px] bg-white px-3 font-mono text-[12px] text-tinta outline-none ring-1 ring-black/10"
                 />
+                {verMas && <button className="text-acento" onClick={() => setVerMas(false)}>Listo</button>}
               </div>
             )}
           </div>
